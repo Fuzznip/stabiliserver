@@ -18,7 +18,7 @@ def is_whitelisted(item: str, source: str) -> bool:
     return False
 
 # Return value in the form of a list of tuples of item names to their lists of output ids
-def submit_loot(rsn, discordId, source, item, itemPrice, itemQuantity, submitType, img_path: str | None = None) -> list[tuple[str, DiscordEmbedData]]:
+def submit_loot(rsn, discordId, source, item, itemPrice, itemQuantity, submitType, img_path: str | None = None, party: list[str] | None = None) -> list[tuple[str, DiscordEmbedData]]:
     if is_whitelisted(item, source):
         return write(
             player=rsn,
@@ -28,7 +28,8 @@ def submit_loot(rsn, discordId, source, item, itemPrice, itemQuantity, submitTyp
             quantity=itemQuantity,
             totalValue=itemPrice * itemQuantity,
             type=submitType,
-            img_path=img_path
+            img_path=img_path,
+            party=party
         )
 
     logging.info(f"Item not whitelisted, skipping: rsn={rsn!r} item={item!r} source={source!r}")
@@ -41,6 +42,7 @@ def parse_loot(data: Submission, file: bytes = None) -> list[tuple[str, DiscordE
     discordId = data.discordUser.id if data.discordUser else "None"
     source = data.extra.source
     items = data.extra.items
+    party = data.extra.party
 
     img_path = None
     if file:
@@ -53,7 +55,7 @@ def parse_loot(data: Submission, file: bytes = None) -> list[tuple[str, DiscordE
         itemQuantity = item.quantity
 
         # Event drops (whitelist-gated).
-        for notificationData in submit_loot(rsn, discordId, source, itemName, itemPrice, itemQuantity, "LOOT", img_path):
+        for notificationData in submit_loot(rsn, discordId, source, itemName, itemPrice, itemQuantity, "LOOT", img_path, party):
             notifications.append(notificationData)
 
     return notifications

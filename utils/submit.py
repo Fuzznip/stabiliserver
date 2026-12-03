@@ -14,9 +14,9 @@ from utils.request_handlers.parse_response import DiscordEmbedData, DiscordEmbed
 _session = requests.Session()
 _session.headers.update(BACKEND_HEADERS)
 
-def write(player: str, discordId: str, trigger: str, source: str, quantity: int, totalValue: int, type: str, img_path: str | None = None, item_id: int | None = None) -> list[tuple[str, DiscordEmbedData]]:
+def write(player: str, discordId: str, trigger: str, source: str, quantity: int, totalValue: int, type: str, img_path: str | None = None, item_id: int | None = None, party: list[str] | None = None) -> list[tuple[str, DiscordEmbedData]]:
     request_id = str(uuid.uuid4())
-    logging.info(f"write() called: request_id={request_id} player={player!r} trigger={trigger!r} source={source!r} quantity={quantity} type={type} item_id={item_id}")
+    logging.info(f"write() called: request_id={request_id} player={player!r} trigger={trigger!r} source={source!r} quantity={quantity} type={type} item_id={item_id} party={party!r}")
     # Send to the endpoint "/events/submit"
     payload = {
         "rsn": player,
@@ -32,6 +32,9 @@ def write(player: str, discordId: str, trigger: str, source: str, quantity: int,
         payload["img_path"] = img_path
     if item_id is not None:
         payload["item_id"] = item_id
+    # None = Dink didn't send a party; [] is kept as-is so the two cases stay distinguishable.
+    if party is not None:
+        payload["party"] = party
 
     try:
         response = _session.post(

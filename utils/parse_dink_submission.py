@@ -117,7 +117,7 @@ def parse_json_data(json_data: str, file: bytes = None) -> list[tuple[str, Disco
     elif type == 'CHAT':
         extra = TypeAdapter(ChatExtra).validate_python(raw_extra)
         submission = Submission(**base_data, extra=extra)
-        return parse_chat(submission)
+        return parse_chat(submission, file)
     elif type == 'LOGIN':
         extra = TypeAdapter(ExternalPluginExtra).validate_python(raw_extra)
         submission = Submission(**base_data, extra=extra)

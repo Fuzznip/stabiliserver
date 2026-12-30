@@ -3,6 +3,7 @@ load_dotenv()
 import os
 import requests
 import logging
+import time
 import uuid
 
 from .trigger_dictionary import get_whitelist_data
@@ -13,6 +14,31 @@ from utils.request_handlers.parse_response import DiscordEmbedData, DiscordEmbed
 # concurrent .post() calls from the worker thread pool.
 _session = requests.Session()
 _session.headers.update(BACKEND_HEADERS)
+
+# Long enough to ride out a backend deploy.
+RETRY_DELAYS = (2, 10, 30)
+
+def _post_submission(payload: dict) -> requests.Response | None:
+    """Send a submission, retrying while the backend is unreachable or failing.
+
+    The request_id stays the same, so one that did arrive isn't counted twice.
+    """
+    what = {k: payload.get(k) for k in ("request_id", "rsn", "trigger", "source", "type")}
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            response = _session.post(os.environ.get("API") + "/events/submit", json=payload, timeout=15)
+            if response.status_code == 200:
+                return response
+            error = f"API returned {response.status_code} - {response.text}"
+            if response.status_code < 500 and response.status_code != 404:
+                break
+        except requests.RequestException as e:
+            error = f"API request failed: {e}"
+        if delay is not None:
+            logging.warning(f"Retrying submission in {delay}s {what}: {error}")
+            time.sleep(delay)
+    logging.error(f"DROPPED submission {what}: {error}")
+    return None
 
 def write(player: str, discordId: str, trigger: str, source: str, quantity: int, totalValue: int, type: str, img_path: str | None = None, item_id: int | None = None, party: list[str] | None = None) -> list[tuple[str, DiscordEmbedData]]:
     request_id = str(uuid.uuid4())
@@ -36,26 +62,10 @@ def write(player: str, discordId: str, trigger: str, source: str, quantity: int,
     if party is not None:
         payload["party"] = party
 
-    try:
-        response = _session.post(
-            os.environ.get("API") + "/events/submit",
-            json=payload,
-            timeout=15
-        )
-    except requests.RequestException as e:
-        logging.error(
-            f"DROPPED submission request_id={request_id} player={player!r} trigger={trigger!r} "
-            f"source={source!r} type={type}: API request failed: {e}"
-        )
+    response = _post_submission(payload)
+    if response is None:
         return []
 
-    if response.status_code != 200:
-        logging.error(
-            f"DROPPED submission request_id={request_id} player={player!r} trigger={trigger!r} "
-            f"source={source!r} type={type}: API returned {response.status_code} - {response.text}"
-        )
-        return []
-    
     jsonData = response.json()
     returnList: list[tuple[str, DiscordEmbedData]] = []
     for notification in jsonData["notifications"]:
